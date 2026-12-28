@@ -104,6 +104,11 @@ h2{font-weight:400;font-size:7.8cqw;line-height:1.15}
 .surge{opacity:0;transform:translateY(16px);transition:opacity 1s,transform 1s}
 .surge.on{opacity:1;transform:none}
 #po{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:8}
+#som{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:12;width:46px;height:46px;border-radius:50%;border:1px solid var(--ouro2);background:rgba(27,8,6,.72);color:var(--ouro);display:none;align-items:center;justify-content:center;cursor:pointer;padding:0}
+#som.on{display:flex}
+#som:focus-visible{outline:2px solid #fff2cf;outline-offset:3px}
+#som svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#som .off{display:none}#som.mudo .liga{display:none}#som.mudo .off{display:block}
 #rsvp{position:fixed;inset:0;z-index:20;background:#1b0806;display:none;flex-direction:column;overflow:hidden}
 #rsvp.on{display:flex}
 #rsvp header{flex:none;display:flex;align-items:center;justify-content:space-between;padding:calc(8px + env(safe-area-inset-top)) 8px 8px 20px;border-bottom:1px solid var(--ouro2);font-size:21px}
@@ -157,6 +162,8 @@ h2{font-weight:400;font-size:7.8cqw;line-height:1.15}
   </div>
 </main>
 <canvas id="po" aria-hidden="true"></canvas>
+<audio id="musica" src="musica.mp3" preload="auto" loop></audio>
+<button id="som" type="button" aria-label="Pausar música"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="liga" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="off" d="M17 10l4 4M21 10l-4 4"/></svg></button>
 <div id="rsvp" role="dialog" aria-modal="true" aria-label="Confirmar presença">
   <header><span>Confirme sua presença</span><button id="fechar" type="button" aria-label="Fechar"><svg viewBox="0 0 22 22"><path d="M3 3l16 16M19 3L3 19"/></svg></button></header>
   <img id="capaForms" src="img/capaforms.jpg" alt="Fátima Lima, 60 anos">
@@ -198,7 +205,7 @@ capa.addEventListener('click',function(e){ if(e.detail===0&&!seg&&!aberto) abrir
 
 function liga(id,ms){ setTimeout(function(){ $(id).classList.add('on') },calmo?0:ms); }
 function abrir(){
-  if(aberto) return; aberto=true; conv.classList.add('aberto'); capa.disabled=true;
+  if(aberto) return; aberto=true; conv.classList.add('aberto'); capa.disabled=true; tocaMusica();
   ['fA','fB'].forEach(function(i){ $(i).style.transition='opacity 2.4s ease .5s'; $(i).style.opacity=0; });
   ligaPo();
   setTimeout(resto,calmo?0:650);
@@ -245,6 +252,28 @@ var alvo=new Date(DATA).getTime(), z=function(n){return (n<10?'0':'')+n};
   $('faltam').textContent=(r>=86400&&r<172800)?'Falta':'Faltam';
   setTimeout(tic,1000-Date.now()%1000+5);
 })();
+
+/* musica: entra com as luzes. O celular so libera som quando o dedo solta a tela, entao ha uma segunda tentativa nesse momento */
+var mus=$('musica'), som=$('som'), querSom=true, preparada=false;
+function icone(){ var m=mus.paused; som.classList.toggle('mudo',m); som.setAttribute('aria-label',m?'Tocar música':'Pausar música'); }
+function sobe(){ var v=0; mus.volume=0; var t=setInterval(function(){ v=Math.min(.85,v+.05); mus.volume=v; if(v>=.85) clearInterval(t); },80); }
+function tocaMusica(){
+  if(!aberto||!querSom||!mus.paused) return;
+  mus.muted=false; som.classList.add('on');
+  var r=mus.play(); if(r&&r.then) r.then(function(){ sobe(); icone(); }).catch(icone);
+}
+function gesto(){
+  if(aberto){ if(!iniciou) tocaMusica(); return; }
+  if(preparada) return; preparada=true; mus.muted=true;
+  var r=mus.play(); if(r&&r.then) r.then(function(){ if(!aberto){ mus.pause(); mus.currentTime=0; } else { mus.muted=false; } }).catch(function(){ preparada=false; });
+}
+var iniciou=false; mus.addEventListener('playing',function(){ if(aberto){ iniciou=true; icone(); } });
+['pointerup','touchend','click','keyup'].forEach(function(n){ document.addEventListener(n,gesto,true); });
+som.addEventListener('click',function(e){ e.stopPropagation(); if(mus.paused){ querSom=true; mus.muted=false; mus.volume=.85; mus.play().then(icone,icone); } else { querSom=false; mus.pause(); icone(); } });
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden){ if(!mus.paused){ mus.dataset.volta='1'; mus.pause(); } }
+  else if(mus.dataset.volta){ delete mus.dataset.volta; if(querSom) mus.play().then(icone,icone); }
+});
 
 /* confirmação dentro do convite */
 var cx=$('rsvp'), topo=0;
